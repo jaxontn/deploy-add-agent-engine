@@ -54,6 +54,7 @@ def create() -> None:
         agent_engine=app,
         requirements=[
             "google-cloud-aiplatform[adk,agent_engines]",
+            "cloudpickle==3.1.1",
         ],
         extra_packages=["./adk_short_bot"],
     )
@@ -84,9 +85,9 @@ def create_session(resource_id: str, user_id: str) -> None:
     remote_session = remote_app.create_session(user_id=user_id)
     print("Created session:")
     print(f"  Session ID: {remote_session['id']}")
-    print(f"  User ID: {remote_session['user_id']}")
-    print(f"  App name: {remote_session['app_name']}")
-    print(f"  Last update time: {remote_session['last_update_time']}")
+    print(f"  User ID: {remote_session['userId']}")
+    print(f"  App name: {remote_session['appName']}")
+    print(f"  Last update time: {remote_session['lastUpdateTime']}")
     print("\nUse this session ID with --session_id when sending messages.")
 
 
@@ -105,9 +106,9 @@ def get_session(resource_id: str, user_id: str, session_id: str) -> None:
     session = remote_app.get_session(user_id=user_id, session_id=session_id)
     print("Session details:")
     print(f"  ID: {session['id']}")
-    print(f"  User ID: {session['user_id']}")
-    print(f"  App name: {session['app_name']}")
-    print(f"  Last update time: {session['last_update_time']}")
+    print(f"  User ID: {session['userId']}")
+    print(f"  App name: {session['appName']}")
+    print(f"  Last update time: {session['lastUpdateTime']}")
 
 
 def send_message(resource_id: str, user_id: str, session_id: str, message: str) -> None:
@@ -116,13 +117,52 @@ def send_message(resource_id: str, user_id: str, session_id: str, message: str) 
 
     print(f"Sending message to session {session_id}:")
     print(f"Message: {message}")
+    print(f"User ID: {user_id}")
     print("\nResponse:")
-    for event in remote_app.stream_query(
-        user_id=user_id,
-        session_id=session_id,
-        message=message,
-    ):
-        print(event)
+
+    try:
+        print("Attempting to call stream_query...")
+        events = remote_app.stream_query(
+            user_id=user_id,
+            session_id=session_id,
+            message=message,
+        )
+        print("stream_query call succeeded, processing events...")
+
+        event_count = 0
+        for event in events:
+            event_count += 1
+            print(f"Event {event_count}: {event}")
+            print(f"Event type: {type(event)}")
+            print(f"Event dir: {[attr for attr in dir(event) if not attr.startswith('_')]}")
+
+            # Try to get content in different ways
+            content = None
+            if hasattr(event, 'content'):
+                content = event.content
+            elif hasattr(event, 'text'):
+                content = event.text
+            elif hasattr(event, 'parts'):
+                content = event.parts
+            elif hasattr(event, 'to_dict'):
+                content = event.to_dict()
+
+            if content:
+                print(f"Content: {content}")
+            print("---")
+
+        if event_count == 0:
+            print("No events returned from the agent")
+            print("This might indicate:")
+            print("1. The agent is not responding")
+            print("2. The agent failed to process the request")
+            print("3. The response format is not as expected")
+
+    except Exception as e:
+        print(f"Error occurred: {e}")
+        print(f"Error type: {type(e)}")
+        import traceback
+        traceback.print_exc()
 
 
 def main(argv=None):
